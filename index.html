@@ -50,9 +50,10 @@ button:active{transform:translate(4px,4px);box-shadow:2px 2px #000}
 </style>
 </head>
 <body>
+<button id="mute" aria-pressed="false" style="position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:6;font-size:.6rem;padding:10px">Sound: on</button>
 <canvas id="bg" aria-hidden="true" style="image-rendering:pixelated"></canvas>
 <canvas id="sky"></canvas>
-<div id="intro"><canvas id="scene" width="120" height="70" aria-label="Two pixel characters walking to each other"></canvas><p id="say">Loading our story...</p><button id="start">Press start</button></div>
+<div id="intro"><canvas id="scene" width="120" height="70" aria-label="Two pixel characters walking to each other"></canvas><p id="say">Press start, Babe</p><button id="start">Press start</button></div>
 <main>
 <h1>Happy New Year, Babe</h1>
 <p id="count"></p>
@@ -80,6 +81,7 @@ const c=document.getElementById('sky'),g=c.getContext('2d'),calm=matchMedia('(pr
 let W,H,P=[];
 const size=()=>{W=innerWidth;H=innerHeight;c.width=W/4;c.height=H/4;g.setTransform(.25,0,0,.25,0,0)};size();onresize=size;
 function burst(x=Math.random()*W,y=Math.random()*H*.6){
+  pop();
   const col=['#ffd58a','#ff8fab','#a9d8ff','#fff6ec'][Math.random()*4|0];
   for(let i=0;i<90;i++){const a=Math.random()*6.283,b=Math.acos(2*Math.random()-1),v=3.5;
     P.push({ox:x,oy:y,x:0,y:0,z:0,vx:v*Math.sin(b)*Math.cos(a),vy:v*Math.sin(b)*Math.sin(a),vz:v*Math.cos(b),l:1,col})}
@@ -96,7 +98,7 @@ addEventListener('pointerdown',e=>burst(e.clientX,e.clientY));
 addEventListener('pointermove',e=>{if(calm)return;const dx=e.clientX/W-.5,dy=e.clientY/H-.5;
   document.querySelectorAll('figure').forEach(f=>{f.style.translate=`${dx*10}px ${dy*10}px`;f.style.setProperty('--x',-dy*14+'deg')})});
 
-document.getElementById('open').onclick=()=>{letter.classList.add('open');letter.scrollIntoView({behavior:'smooth',block:'nearest'});for(let i=0;i<4;i++)setTimeout(burst,i*250)};
+document.getElementById('open').onclick=()=>{[784,988,1175,1568,1976].forEach((n,i)=>tone(n,i*.07,.25,.09));letter.classList.add('open');letter.scrollIntoView({behavior:'smooth',block:'nearest'});for(let i=0;i<4;i++)setTimeout(burst,i*250)};
 function tick(){const s=Math.floor((new Date(2027,0,1)-Date.now())/1000),el=document.getElementById('count');
   el.textContent=s>0?`${Math.floor(s/86400)}d ${Math.floor(s/3600)%24}h ${Math.floor(s/60)%60}m ${s%60}s until our 2027`:'Hello, 2027. I’m so glad I get to spend it with you.'}
 tick();setInterval(tick,1000);
@@ -107,7 +109,7 @@ const boy=['..hhhh..','.hhhhhh.','.hssssh.','.sesses.','.ssssss.','..bbbb..','.b
 const girl=['..hhhh..','.hhhhhh.','hhsssshh','hsessesh','hhsssshh','h.pppp.h','.pppppp.','spppppps','.pppppp.'];
 const heart=['.rr.rr.','rrrrrrr','rrrrrrr','.rrrrr.','..rrr..','...r...'];
 const pal={h:'#3a2018',s:'#f2c299',e:'#111',b:'#4a7bd8',p:'#ff6f9c',r:'#ff4d6d'};
-let t=calm?100:0;
+let t=calm?100:0,started=false;
 (function intro(){
   const d=Math.min(t,100)*.4,done=t>=100,step=!done&&(t>>3)%2;
   sc.fillStyle='#22144a';sc.fillRect(0,0,120,70);
@@ -116,10 +118,13 @@ let t=calm?100:0;
   sc.fillStyle='#3f8f5a';sc.fillRect(0,59,120,2);sc.fillStyle='#5a3825';sc.fillRect(0,61,120,9);
   [[boy,8+d,0],[girl,104-d,1]].forEach(([sp,x])=>{const X=Math.round(x),y=48-step;sprite(sp,X,y,pal);
     sc.fillStyle='#111';sc.fillRect(X+2,y+9,1,2-step);sc.fillRect(X+5,y+9,1,1+step)});
+  if(started&&t===100)jingle();
   if(done){const up=Math.round(Math.sin(t/12)*2);sprite(heart,57,34+up,pal);say.textContent='Player 1 found Player 2!'}
-  t++;if(!document.getElementById('intro').classList.contains('gone'))requestAnimationFrame(intro)
+  if(started){t++;if(t===170)reveal()}else if(t<99)t=0;
+  if(!document.getElementById('intro').classList.contains('gone'))requestAnimationFrame(intro)
 })();
-document.getElementById('start').onclick=()=>{document.getElementById('intro').classList.add('gone');scrollTo(0,0);for(let i=0;i<5;i++)setTimeout(burst,500+i*200)};
+function reveal(){document.getElementById('intro').classList.add('gone');scrollTo(0,0);music();for(let i=0;i<5;i++)setTimeout(burst,500+i*200)}
+document.getElementById('start').onclick=e=>{if(started)return;started=true;e.target.style.visibility='hidden';say.textContent='Finding Player 2...';unlock();tone(988,0,.08,.12);tone(1319,.08,.3,.12)};
 
 // background scene
 (()=>{
@@ -143,6 +148,23 @@ function draw(){
 fit();addEventListener('resize',()=>{fit();draw()});draw();
 if(!matchMedia('(prefers-reduced-motion:reduce)').matches)setInterval(()=>{if(!document.hidden){f++;draw()}},50);
 })();
+
+// sound
+let ac,out,playing,beat=0,next=0,muted=false;
+function unlock(){const C=window.AudioContext||window.webkitAudioContext;if(!C)return;if(!ac){ac=new C();out=ac.createGain();out.gain.value=muted?0:1;out.connect(ac.destination)}ac.resume()}
+function tone(freq,delay,len,vol,type='square',at){if(!ac)return;const t0=at??ac.currentTime+delay,o=ac.createOscillator(),g=ac.createGain();
+  o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(vol,t0);g.gain.exponentialRampToValueAtTime(.001,t0+len);o.connect(g);g.connect(out);o.start(t0);o.stop(t0+len)}
+function jingle(){[523,659,784,1047].forEach((n,i)=>tone(n,i*.11,.3,.1))}
+function pop(){if(!playing)return;tone(140+Math.random()*80,0,.14,.05,'sawtooth');tone(1500+Math.random()*900,.06,.08,.015)}
+// original love theme: midi notes, 0 = rest
+const TUNE=[76,0,79,0,84,0,83,79,81,0,0,0,76,0,0,0,77,0,81,0,84,0,81,77,79,0,0,0,74,0,0,0,76,0,79,0,84,0,86,88,86,0,84,0,81,0,0,0,77,0,81,0,79,0,76,74,72,0,0,0,0,0,0,0];
+const BASS=[48,45,41,43,48,45,41,48],hz=m=>440*2**((m-69)/12);
+function music(){if(!ac||playing)return;playing=true;next=ac.currentTime+1;
+  setInterval(()=>{if(next<ac.currentTime)next=ac.currentTime;while(next<ac.currentTime+.3){const i=beat%64,root=BASS[i>>3];
+    if(TUNE[i])tone(hz(TUNE[i]),0,.55,.045,'square',next);
+    tone(hz(root+[0,7,12,7][i%4]),0,.3,.09,'triangle',next);next+=.27;beat++}},100)}
+document.getElementById('mute').onclick=e=>{muted=!muted;unlock();if(out)out.gain.value=muted?0:1;e.target.textContent='Sound: '+(muted?'off':'on');e.target.setAttribute('aria-pressed',muted)};
+document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
 </script>
 </body>
 </html>
